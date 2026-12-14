@@ -41,11 +41,13 @@ public class SecurityConfig {
                         ).permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/api/auth/sign-up"
+                                "/api/auth/sign-up",
+                                "/api/auth/sign-in"
                         ).permitAll()
                         .anyRequest().authenticated()
                 )
                 .csrf(Customizer.withDefaults())
+                .oauth2ResourceServer(resource -> resource.jwt(Customizer.withDefaults()))
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)

@@ -84,6 +84,21 @@ public class AuthExceptionHandler {
                 ));
     }
 
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<ApiError> handleInvalidCredentials(InvalidCredentialsException exception) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(new ApiError("INVALID_CREDENTIALS", exception.getMessage(), Map.of()));
+    }
+
+    @ExceptionHandler(SignInRateLimitException.class)
+    public ResponseEntity<ApiError> handleSignInLimit(SignInRateLimitException exception) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .header("Retry-After", Long.toString(exception.getRetryAfterSeconds()))
+                .body(new ApiError("SIGN_IN_RATE_LIMITED", exception.getMessage(), Map.of()));
+    }
+
     private ResponseEntity<ApiError> duplicateEmailResponse() {
         return ResponseEntity
                 .status(HttpStatus.CONFLICT)
