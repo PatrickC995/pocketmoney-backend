@@ -14,6 +14,9 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
+import com.chorechallenge.pocketmoney_backend.config.SpaCsrfTokenRequestHandler;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -28,35 +31,58 @@ public class AuthController {
     private final FailedSignInLimiter signInLimiter;
     private final Clock clock;
     private final boolean secureRefreshCookie;
+    private final CookieCsrfTokenRepository csrfTokenRepository;
 
-    public AuthController(AuthService authService, SignInService signInService,
-                          FailedSignInLimiter signInLimiter, Clock clock,
-                          @Value("${app.auth.cookie-secure:true}") boolean secureRefreshCookie) {
+    public AuthController(
+            AuthService authService,
+            SignInService signInService,
+            FailedSignInLimiter signInLimiter,
+            Clock clock,
+            @Value("${app.auth.cookie-secure:true}")
+            boolean secureRefreshCookie,
+            CookieCsrfTokenRepository csrfTokenRepository
+    ) {
         this.authService = authService;
         this.signInService = signInService;
         this.signInLimiter = signInLimiter;
         this.clock = clock;
         this.secureRefreshCookie = secureRefreshCookie;
+        this.csrfTokenRepository = csrfTokenRepository;
     }
-
     @PostMapping("/sign-in")
     public ResponseEntity<SignInResponse> signIn(
             @Valid @RequestBody SignInRequest request,
-            HttpServletRequest servletRequest
+            HttpServletRequest servletRequest,
+            HttpServletResponse servletResponse
     ) {
-        // Do not trust client-supplied X-Forwarded-For headers.
         SignInService.Result result = signInLimiter.attempt(
-                servletRequest.getRemoteAddr(), () -> signInService.signIn(request));
+                servletRequest.getRemoteAddr(),
+                () -> signInService.signIn(request)
+        );
 
-        long remainingSeconds = Math.max(0,
-                Duration.between(clock.instant(), result.sessionExpiresAt()).getSeconds());
-        ResponseCookie cookie = ResponseCookie.from("refresh_token", result.refreshSecret())
+        long remainingSeconds = Math.max(
+                0,
+                Duration.between(
+                        clock.instant(),
+                        result.sessionExpiresAt()
+                ).getSeconds()
+        );
+
+        ResponseCookie cookie = ResponseCookie
+                .from("refresh_token", result.refreshSecret())
                 .httpOnly(true)
                 .secure(secureRefreshCookie)
                 .path("/api/auth")
                 .sameSite("Strict")
                 .maxAge(remainingSeconds)
                 .build();
+
+        // Our custom controller must explicitly clear the old CSRF token.
+        csrfTokenRepository.saveToken(
+                null,
+                servletRequest,
+                servletResponse
+        );
 
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
@@ -65,8 +91,12 @@ public class AuthController {
     }
 
     @GetMapping("/csrf")
-    public ResponseEntity<CsrfResponse> csrf(CsrfToken csrfToken) {
-
+    public ResponseEntity<CsrfResponse> csrf(
+            @RequestAttribute(
+                    SpaCsrfTokenRequestHandler.RAW_TOKEN_ATTRIBUTE
+            )
+            CsrfToken csrfToken
+    ) {
         CsrfResponse response = new CsrfResponse(
                 csrfToken.getHeaderName(),
                 csrfToken.getToken()
@@ -76,7 +106,6 @@ public class AuthController {
                 .cacheControl(CacheControl.noStore())
                 .body(response);
     }
-
     @PostMapping("/sign-up")
     public ResponseEntity<SignUpResponse> signUp(
             @Valid @RequestBody SignUpRequest request

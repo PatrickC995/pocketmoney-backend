@@ -99,6 +99,21 @@ public class AuthExceptionHandler {
                 .body(new ApiError("SIGN_IN_RATE_LIMITED", exception.getMessage(), Map.of()));
     }
 
+    @ExceptionHandler(
+            org.springframework.security.access.AccessDeniedException.class
+    )
+    public ResponseEntity<ApiError> handleAccessDenied(
+            org.springframework.security.access.AccessDeniedException exception
+    ) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(new ApiError(
+                        "FORBIDDEN",
+                        "You do not have permission to access this resource",
+                        Map.of()
+                ));
+    }
+
     private ResponseEntity<ApiError> duplicateEmailResponse() {
         return ResponseEntity
                 .status(HttpStatus.CONFLICT)
