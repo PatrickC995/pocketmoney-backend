@@ -1,6 +1,9 @@
 package com.chorechallenge.pocketmoney_backend.auth;
 
+import jakarta.persistence.LockModeType;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -18,6 +21,16 @@ public interface AuthSessionRepository
             WHERE s.id = :sessionId
             """)
     Optional<AuthSession> findForAuthentication(
+            @Param("sessionId") UUID sessionId
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT s
+            FROM AuthSession s
+            WHERE s.id = :sessionId
+            """)
+    Optional<AuthSession> findForUpdate(
             @Param("sessionId") UUID sessionId
     );
 }
